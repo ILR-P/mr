@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Team;
 use App\Services\GameBoard;
+use App\Services\GameSettings;
 use App\Support\TeamPresenter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,8 +17,14 @@ use Illuminate\Http\Request;
  */
 class TeamMoveController extends Controller
 {
+    public function __construct(private readonly GameSettings $settings) {}
+
     public function move(Request $request, Team $team, GameBoard $board): JsonResponse
     {
+        if ($locked = $this->lockedResponse()) {
+            return $locked;
+        }
+
         $validated = $request->validate([
             'delta' => ['required', 'integer', 'not_in:0', 'between:-100,100'],
         ], [
@@ -34,6 +41,10 @@ class TeamMoveController extends Controller
 
     public function undo(Team $team, GameBoard $board): JsonResponse
     {
+        if ($locked = $this->lockedResponse()) {
+            return $locked;
+        }
+
         $updated = $board->undoLast($team);
 
         if ($updated === null) {
@@ -43,6 +54,21 @@ class TeamMoveController extends Controller
         }
 
         return $this->respond($updated, $board);
+    }
+
+    /**
+     * Cât timp organizatorul a pus jocul pe pauză, echipele nu pot muta.
+     */
+    private function lockedResponse(): ?JsonResponse
+    {
+        if (! $this->settings->isLocked()) {
+            return null;
+        }
+
+        return response()->json([
+            'message' => 'Jocul este în pauză. Așteaptă semnalul organizatorului.',
+            'locked' => true,
+        ], 423);
     }
 
     private function respond(Team $team, GameBoard $board): JsonResponse

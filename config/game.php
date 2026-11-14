@@ -17,6 +17,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Intervalul de polling
+    |--------------------------------------------------------------------------
+    |
+    | La câte milisecunde întreabă ecranele serverul dacă s-a schimbat ceva.
+    | Valoarea ajunge la toate ecranele odată cu starea jocului, deci poate
+    | fi schimbată din .env fără să recompilezi frontend-ul.
+    |
+    */
+
+    'poll_ms' => (int) env('GAME_POLL_MS', 2000),
+
+    /*
+    |--------------------------------------------------------------------------
     | Contul de administrator
     |--------------------------------------------------------------------------
     |

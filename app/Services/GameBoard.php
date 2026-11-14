@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Move;
 use App\Models\Team;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -14,6 +15,10 @@ use Illuminate\Support\Facades\DB;
 class GameBoard
 {
     public const START = 0;
+
+    public const STATE_CACHE_KEY = 'game.state';
+
+    public function __construct(private readonly GameSettings $settings) {}
 
     public function squares(): int
     {
@@ -52,7 +57,7 @@ class GameBoard
      */
     public function undoLast(Team $team): ?Team
     {
-        return DB::transaction(function () use ($team): ?Team {
+        $result = DB::transaction(function () use ($team): ?Team {
             /** @var Team $locked */
             $locked = Team::query()->lockForUpdate()->findOrFail($team->id);
 
@@ -74,6 +79,10 @@ class GameBoard
 
             return $locked;
         });
+
+        $this->forgetState();
+
+        return $result;
     }
 
     /**
@@ -89,16 +98,44 @@ class GameBoard
                 'updated_at' => now(),
             ]);
         });
+
+        // Cronometrul repornește la prima mutare de după reset.
+        $this->settings->clearStart();
+        $this->forgetState();
+    }
+
+    /**
+     * Starea e ținută în cache: aproape toate cererile de polling primesc
+     * „nimic nou”, deci nu are rost să interogăm baza de date de fiecare dată.
+     * Orice modificare golește cache-ul; expirarea scurtă e doar plasă de siguranță.
+     */
+    public function forgetState(): void
+    {
+        Cache::forget(self::STATE_CACHE_KEY);
     }
 
     /**
      * Starea completă a jocului, așa cum o primesc ecranele prin polling.
      *
-     * @return array{version: string, squares: int, finish: int, teams: array<int, array<string, mixed>>, last_move: array<string, mixed>|null}
+     * @return array{version: string, squares: int, finish: int, game: array<string, mixed>, teams: array<int, array<string, mixed>>, last_move: array<string, mixed>|null, recent_moves: array<int, array<string, mixed>>}
      */
     public function state(): array
     {
-        $teams = $this->standings()->map(fn (Team $team, int $index) => [
+        /** @var array{version: string, squares: int, finish: int, game: array<string, mixed>, teams: array<int, array<string, mixed>>, last_move: array<string, mixed>|null, recent_moves: array<int, array<string, mixed>>} $state */
+        $state = Cache::remember(self::STATE_CACHE_KEY, now()->addSeconds(2), fn () => $this->buildState());
+
+        return $state;
+    }
+
+    /**
+     * @return array{version: string, squares: int, finish: int, game: array<string, mixed>, teams: array<int, array<string, mixed>>, last_move: array<string, mixed>|null, recent_moves: array<int, array<string, mixed>>}
+     */
+    private function buildState(): array
+    {
+        $startedAt = $this->settings->startedAt();
+        $standings = $this->standings();
+
+        $teams = $standings->map(fn (Team $team, int $index) => [
             'id' => $team->id,
             'name' => $team->name,
             'color' => $team->color,
@@ -106,29 +143,54 @@ class GameBoard
             'position' => $team->position,
             'finished' => $team->isFinished(),
             'finished_at' => $team->finished_at?->toIso8601String(),
+            // Timpul până la finish, în secunde (de la prima mutare a jocului).
+            'finish_seconds' => $startedAt !== null && $team->finished_at !== null
+                ? max(0, (int) $startedAt->diffInSeconds($team->finished_at))
+                : null,
             'place' => $team->getAttribute('place'),
             'rank' => $index + 1,
         ])->values()->all();
 
-        /** @var Move|null $lastMove */
-        $lastMove = Move::query()->with('team:id,name,color')->latest('id')->first();
+        $recentMoves = Move::query()
+            ->with('team:id,name,color,piece')
+            ->latest('id')
+            ->limit(6)
+            ->get()
+            ->filter(fn (Move $move) => $move->team !== null)
+            ->map(fn (Move $move) => [
+                'id' => $move->id,
+                'team_id' => $move->team_id,
+                'team' => $move->team?->name,
+                'color' => $move->team?->color,
+                'piece' => $move->team?->piece,
+                'from' => $move->from_position,
+                'to' => $move->to_position,
+                'source' => $move->source,
+                'at' => $move->created_at?->toIso8601String(),
+            ])
+            ->values()
+            ->all();
 
-        $lastMovePayload = $lastMove === null || $lastMove->team === null ? null : [
-            'id' => $lastMove->id,
-            'team_id' => $lastMove->team_id,
-            'team' => $lastMove->team->name,
-            'color' => $lastMove->team->color,
-            'from' => $lastMove->from_position,
-            'to' => $lastMove->to_position,
-            'source' => $lastMove->source,
-            'at' => $lastMove->created_at?->toIso8601String(),
-        ];
+        $announcement = $this->settings->get('announcement');
 
         $payload = [
             'squares' => $this->squares(),
             'finish' => $this->finish(),
+            'game' => [
+                'title' => $this->settings->title(),
+                'locked' => $this->settings->isLocked(),
+                'announcement' => $announcement === '' ? null : [
+                    'text' => $announcement,
+                    'at' => $this->settings->get('announcement_at'),
+                ],
+                'started_at' => $startedAt?->toIso8601String(),
+                'all_finished' => $standings->isNotEmpty()
+                    && $standings->every(fn (Team $team) => $team->isFinished()),
+                'poll_ms' => max(500, (int) config('game.poll_ms', 2000)),
+            ],
             'teams' => $teams,
-            'last_move' => $lastMovePayload,
+            'last_move' => $recentMoves[0] ?? null,
+            'recent_moves' => $recentMoves,
         ];
 
         return ['version' => substr(md5((string) json_encode($payload)), 0, 16), ...$payload];
@@ -185,7 +247,7 @@ class GameBoard
      */
     private function transition(Team $team, callable $target, string $source): Team
     {
-        return DB::transaction(function () use ($team, $target, $source): Team {
+        $result = DB::transaction(function () use ($team, $target, $source): Team {
             /** @var Team $locked */
             $locked = Team::query()->lockForUpdate()->findOrFail($team->id);
 
@@ -193,6 +255,10 @@ class GameBoard
 
             return $locked;
         });
+
+        $this->forgetState();
+
+        return $result;
     }
 
     /**
@@ -221,5 +287,7 @@ class GameBoard
             'to_position' => $to,
             'source' => $source,
         ]);
+
+        $this->settings->markStarted();
     }
 }

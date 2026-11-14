@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Team;
 use App\Models\User;
+use App\Services\GameBoard;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -22,6 +23,9 @@ class DatabaseSeeder extends Seeder
     {
         $this->seedAdmin();
         $this->seedTeams();
+
+        // Evenimentele modelelor sunt oprite aici, deci golim cache-ul de mână.
+        app(GameBoard::class)->forgetState();
     }
 
     private function seedAdmin(): void

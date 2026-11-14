@@ -7,10 +7,12 @@ use App\Http\Requests\Admin\TeamRequest;
 use App\Models\Move;
 use App\Models\Team;
 use App\Services\GameBoard;
+use App\Services\GameSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class GameAdminController extends Controller
 {
@@ -18,6 +20,7 @@ class GameAdminController extends Controller
     {
         return Inertia::render('admin/Index', [
             ...$this->teamsPayload($board),
+            'movesTotal' => Move::query()->count(),
             'moves' => Move::query()
                 ->with('team:id,name,color')
                 ->latest('id')
@@ -85,6 +88,84 @@ class GameAdminController extends Controller
         $team->forceFill(['token' => Team::generateToken()])->save();
 
         return $this->toast("Link nou generat pentru {$team->name}. Linkul vechi nu mai funcționează.");
+    }
+
+    /**
+     * Titlul de pe ecran, pauza și anunțul organizatorului.
+     */
+    public function settings(Request $request, GameSettings $settings): RedirectResponse
+    {
+        $validated = $request->validate([
+            'title' => ['sometimes', 'required', 'string', 'max:40'],
+            'locked' => ['sometimes', 'boolean'],
+            'announcement' => ['sometimes', 'nullable', 'string', 'max:140'],
+        ], [
+            'title.required' => 'Titlul nu poate fi gol.',
+            'title.max' => 'Titlul poate avea cel mult 40 de caractere.',
+            'announcement.max' => 'Anunțul poate avea cel mult 140 de caractere.',
+        ]);
+
+        if (array_key_exists('title', $validated)) {
+            $settings->set('title', trim((string) $validated['title']));
+        }
+
+        if (array_key_exists('locked', $validated)) {
+            $settings->set('locked', $validated['locked'] ? '1' : '0');
+        }
+
+        if (array_key_exists('announcement', $validated)) {
+            $settings->announce((string) ($validated['announcement'] ?? ''));
+        }
+
+        return $this->toast(match (true) {
+            array_key_exists('locked', $validated) => $validated['locked']
+                ? 'Jocul este în pauză. Echipele nu mai pot muta.'
+                : 'Jocul a fost reluat.',
+            array_key_exists('announcement', $validated) => filled($validated['announcement'])
+                ? 'Anunțul a fost trimis pe toate ecranele.'
+                : 'Anunțul a fost șters.',
+            default => 'Setările au fost salvate.',
+        });
+    }
+
+    /**
+     * Tot istoricul mutărilor, ca fișier CSV (se deschide în Excel).
+     */
+    public function exportHistory(): StreamedResponse
+    {
+        $filename = 'istoric-mutari-'.now()->format('Y-m-d-His').'.csv';
+
+        return response()->streamDownload(function (): void {
+            $out = fopen('php://output', 'w');
+
+            if ($out === false) {
+                return;
+            }
+
+            // BOM, ca Excel să citească diacriticele corect.
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['Ora', 'Echipa', 'De la', 'La', 'Diferență', 'Sursă', 'Anulată']);
+
+            Move::query()->with('team:id,name')->orderBy('id')->chunk(500, function ($moves) use ($out): void {
+                foreach ($moves as $move) {
+                    fputcsv($out, [
+                        $move->created_at?->format('Y-m-d H:i:s'),
+                        $move->team?->name,
+                        $move->from_position,
+                        $move->to_position,
+                        $move->to_position - $move->from_position,
+                        match ($move->source) {
+                            Move::SOURCE_ADMIN => 'admin',
+                            Move::SOURCE_UNDO => 'anulare',
+                            default => 'echipă',
+                        },
+                        $move->undone ? 'da' : 'nu',
+                    ]);
+                }
+            });
+
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function reset(GameBoard $board): RedirectResponse

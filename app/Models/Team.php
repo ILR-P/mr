@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\GameBoard;
 use Carbon\CarbonInterface;
 use Database\Factories\TeamFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
@@ -50,6 +52,11 @@ class Team extends Model
             $team->token ??= static::generateToken();
             $team->piece ??= static::nextFreePiece();
         });
+
+        // Orice schimbare a unei echipe trebuie să ajungă imediat pe ecrane.
+        $forget = fn () => Cache::forget(GameBoard::STATE_CACHE_KEY);
+        static::saved($forget);
+        static::deleted($forget);
     }
 
     /**

@@ -273,3 +273,142 @@ test('piesa apare în starea jocului și poate fi schimbată din admin', functio
     ])->assertSessionHasErrors('piece');
     expect($team->fresh()->piece)->toBe('penguin');
 });
+
+test('cronometrul pornește la prima mutare și se resetează odată cu jocul', function () {
+    $team = Team::factory()->at(19)->create();
+
+    expect($this->getJson(route('api.state'))->json('game.started_at'))->toBeNull();
+
+    Carbon::setTestNow('2026-11-15 10:00:00');
+    moveTeam($team, 1);
+    Carbon::setTestNow('2026-11-15 10:02:05');
+    moveTeam($team, 1)->assertJsonPath('team.finished', true);
+
+    $state = $this->getJson(route('api.state'))->json();
+
+    expect($state['game']['started_at'])->not->toBeNull()
+        ->and($state['teams'][0]['finish_seconds'])->toBe(125)
+        ->and($state['game']['all_finished'])->toBeTrue();
+
+    app(GameBoard::class)->reset();
+
+    $state = $this->getJson(route('api.state'))->json();
+
+    expect($state['game']['started_at'])->toBeNull()
+        ->and($state['game']['all_finished'])->toBeFalse()
+        ->and($state['teams'][0]['finish_seconds'])->toBeNull();
+
+    Carbon::setTestNow();
+});
+
+test('starea conține ultimele mutări și setările jocului', function () {
+    $team = Team::factory()->create(['name' => 'Alfa']);
+
+    foreach (range(1, 8) as $i) {
+        moveTeam($team, 1);
+    }
+
+    $state = $this->getJson(route('api.state'))->json();
+
+    expect($state['recent_moves'])->toHaveCount(6)
+        ->and($state['recent_moves'][0]['to'])->toBe(8)
+        ->and($state['recent_moves'][0]['team'])->toBe('Alfa')
+        ->and($state['last_move']['id'])->toBe($state['recent_moves'][0]['id'])
+        ->and($state['game']['title'])->toBe('Tabla de joc')
+        ->and($state['game']['locked'])->toBeFalse()
+        ->and($state['game']['announcement'])->toBeNull()
+        ->and($state['game']['poll_ms'])->toBe(2000);
+});
+
+test('starea din cache se actualizează imediat după orice schimbare', function () {
+    $team = Team::factory()->create(['name' => 'Alfa']);
+
+    // Prima cerere pune starea în cache.
+    $this->getJson(route('api.state'))->assertJsonPath('teams.0.position', 0);
+
+    moveTeam($team, 4);
+    $this->getJson(route('api.state'))->assertJsonPath('teams.0.position', 4);
+
+    $team->update(['name' => 'Beta']);
+    $this->getJson(route('api.state'))->assertJsonPath('teams.0.name', 'Beta');
+
+    $team->delete();
+    $this->getJson(route('api.state'))->assertJsonCount(0, 'teams');
+});
+
+test('în pauză echipele nu pot muta, dar adminul poate', function () {
+    $team = Team::factory()->at(5)->create();
+    $this->actingAs(User::factory()->create());
+
+    $this->post(route('admin.settings'), ['locked' => true])->assertRedirect();
+
+    $this->getJson(route('api.state'))->assertJsonPath('game.locked', true);
+
+    moveTeam($team, 2)
+        ->assertStatus(423)
+        ->assertJsonPath('locked', true)
+        ->assertJsonPath('message', 'Jocul este în pauză. Așteaptă semnalul organizatorului.');
+    $this->postJson(route('api.team.undo', $team->token))->assertStatus(423);
+    expect($team->fresh()->position)->toBe(5);
+
+    $this->post(route('admin.teams.position', $team), ['delta' => 2])->assertRedirect();
+    expect($team->fresh()->position)->toBe(7);
+
+    $this->post(route('admin.settings'), ['locked' => false])->assertRedirect();
+    moveTeam($team, 1)->assertOk()->assertJsonPath('team.position', 8);
+});
+
+test('adminul poate schimba titlul și trimite un anunț', function () {
+    $this->actingAs(User::factory()->create());
+
+    $this->post(route('admin.settings'), ['title' => 'Cupa Verii'])->assertRedirect();
+    $this->post(route('admin.settings'), ['announcement' => 'Pauză 10 minute!'])->assertRedirect();
+
+    $state = $this->getJson(route('api.state'))->json();
+
+    expect($state['game']['title'])->toBe('Cupa Verii')
+        ->and($state['game']['announcement']['text'])->toBe('Pauză 10 minute!')
+        ->and($state['game']['announcement']['at'])->not->toBeEmpty();
+
+    $this->post(route('admin.settings'), ['announcement' => ''])->assertRedirect();
+    expect($this->getJson(route('api.state'))->json('game.announcement'))->toBeNull();
+
+    $this->post(route('admin.settings'), ['title' => ''])->assertSessionHasErrors('title');
+    $this->post(route('admin.settings'), ['announcement' => str_repeat('a', 141)])
+        ->assertSessionHasErrors('announcement');
+});
+
+test('vizitatorii nu pot schimba setările sau exporta istoricul', function () {
+    $this->post(route('admin.settings'), ['locked' => true])->assertRedirect(route('login'));
+    $this->get(route('admin.history.csv'))->assertRedirect(route('login'));
+
+    expect($this->getJson(route('api.state'))->json('game.locked'))->toBeFalse();
+});
+
+test('adminul poate exporta istoricul mutărilor în CSV', function () {
+    $team = Team::factory()->create(['name' => 'Echipa Roșie']);
+    moveTeam($team, 3);
+    moveTeam($team, -1);
+    $this->postJson(route('api.team.undo', $team->token));
+
+    $this->actingAs(User::factory()->create());
+
+    $response = $this->get(route('admin.history.csv'))->assertOk();
+    $csv = $response->streamedContent();
+
+    expect($response->headers->get('content-disposition'))->toContain('istoric-mutari-')
+        ->and($csv)->toContain('Echipa Roșie')
+        ->and($csv)->toContain('anulare')
+        ->and(substr_count(trim($csv), "\n"))->toBe(3);
+});
+
+test('pagina echipei știe dacă există o mutare de anulat', function () {
+    $team = Team::factory()->create();
+
+    $this->get(route('team.show', $team->token))
+        ->assertInertia(fn ($page) => $page->where('team.can_undo', false));
+
+    moveTeam($team, 2)->assertJsonPath('team.can_undo', true);
+
+    $this->postJson(route('api.team.undo', $team->token))->assertJsonPath('team.can_undo', false);
+});

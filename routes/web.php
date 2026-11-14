@@ -24,6 +24,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('echipe/{team}/pozitie', 'position')->name('teams.position');
         Route::post('echipe/{team}/token', 'regenerateToken')->name('teams.token');
         Route::post('reset', 'reset')->name('reset');
+        Route::post('setari', 'settings')->name('settings');
+        Route::get('istoric.csv', 'exportHistory')->name('history.csv');
     });
 });
 
