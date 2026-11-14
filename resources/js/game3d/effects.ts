@@ -7,6 +7,7 @@ import {
     MeshBasicMaterial,
     Points,
     PointsMaterial,
+    RingGeometry,
     SphereGeometry,
     Vector3,
 } from 'three';
@@ -334,5 +335,171 @@ export class Snowfall {
     dispose(): void {
         this.object.geometry.dispose();
         (this.object.material as PointsMaterial).dispose();
+    }
+}
+
+/* ---------- Dâra de scântei din spatele piesei care se mișcă ---------- */
+
+export class Sparkles {
+    readonly object: Points;
+    private readonly max = 260;
+    private readonly positions: Float32Array;
+    private readonly colors: Float32Array;
+    private readonly velocities: Float32Array;
+    private readonly life: Float32Array;
+    private cursor = 0;
+    private alive = 0;
+    private readonly tint = new Color();
+
+    constructor() {
+        this.positions = new Float32Array(this.max * 3);
+        this.colors = new Float32Array(this.max * 4);
+        this.velocities = new Float32Array(this.max * 3);
+        this.life = new Float32Array(this.max);
+
+        const geometry = new BufferGeometry();
+        geometry.setAttribute(
+            'position',
+            new BufferAttribute(this.positions, 3),
+        );
+        geometry.setAttribute('color', new BufferAttribute(this.colors, 4));
+
+        this.object = new Points(
+            geometry,
+            new PointsMaterial({
+                size: 0.42,
+                vertexColors: true,
+                transparent: true,
+                depthWrite: false,
+            }),
+        );
+        this.object.frustumCulled = false;
+        this.object.visible = false;
+    }
+
+    /** Lasă câteva scântei în culoarea echipei. */
+    emit(position: Vector3, color: string, count = 2): void {
+        this.tint.set(color);
+
+        for (let n = 0; n < count; n++) {
+            const i = this.cursor;
+            this.cursor = (this.cursor + 1) % this.max;
+
+            // Alternăm culoarea echipei cu alb, ca dâra să sclipească.
+            const white = n % 2 === 1;
+            this.positions[i * 3] = position.x + (random() - 0.5) * 0.7;
+            this.positions[i * 3 + 1] = position.y + 0.3 + random() * 1.1;
+            this.positions[i * 3 + 2] = position.z + (random() - 0.5) * 0.7;
+            this.velocities[i * 3] = (random() - 0.5) * 0.8;
+            this.velocities[i * 3 + 1] = 0.4 + random() * 0.9;
+            this.velocities[i * 3 + 2] = (random() - 0.5) * 0.8;
+            this.colors[i * 4] = white ? 1 : this.tint.r;
+            this.colors[i * 4 + 1] = white ? 1 : this.tint.g;
+            this.colors[i * 4 + 2] = white ? 0.85 : this.tint.b;
+            this.life[i] = 0.55 + random() * 0.35;
+        }
+
+        this.alive = 1;
+    }
+
+    update(dt: number): void {
+        if (this.alive === 0) {
+            this.object.visible = false;
+
+            return;
+        }
+
+        this.object.visible = true;
+        let alive = 0;
+
+        for (let i = 0; i < this.max; i++) {
+            if (this.life[i] <= 0) {
+                continue;
+            }
+
+            this.life[i] -= dt;
+            alive++;
+            this.positions[i * 3] += this.velocities[i * 3] * dt;
+            this.positions[i * 3 + 1] += this.velocities[i * 3 + 1] * dt;
+            this.positions[i * 3 + 2] += this.velocities[i * 3 + 2] * dt;
+            this.colors[i * 4 + 3] = Math.max(
+                Math.min(this.life[i] * 2.4, 1),
+                0,
+            );
+        }
+
+        this.alive = alive;
+        this.object.geometry.getAttribute('position').needsUpdate = true;
+        this.object.geometry.getAttribute('color').needsUpdate = true;
+    }
+
+    dispose(): void {
+        this.object.geometry.dispose();
+        (this.object.material as PointsMaterial).dispose();
+    }
+}
+
+/* ---------- Inel care se lărgește pe piatra pe care aterizează o piesă ---------- */
+
+type Ripple = { mesh: Mesh; material: MeshBasicMaterial; life: number };
+
+export class Ripples {
+    readonly object = new Group();
+    private readonly items: Ripple[] = [];
+    private readonly geometry = new RingGeometry(0.82, 1, 36);
+    private cursor = 0;
+    private static readonly DURATION = 0.7;
+
+    constructor(count = 8) {
+        this.geometry.rotateX(-Math.PI / 2);
+
+        for (let i = 0; i < count; i++) {
+            const material = new MeshBasicMaterial({
+                transparent: true,
+                opacity: 0,
+                depthWrite: false,
+            });
+            const mesh = new Mesh(this.geometry, material);
+            mesh.visible = false;
+            this.object.add(mesh);
+            this.items.push({ mesh, material, life: 0 });
+        }
+    }
+
+    spawn(position: Vector3, color: string): void {
+        const item = this.items[this.cursor];
+        this.cursor = (this.cursor + 1) % this.items.length;
+        item.mesh.position.set(position.x, position.y + 0.05, position.z);
+        item.material.color.set(color);
+        item.life = Ripples.DURATION;
+        item.mesh.visible = true;
+    }
+
+    update(dt: number): void {
+        for (const item of this.items) {
+            if (item.life <= 0) {
+                continue;
+            }
+
+            item.life -= dt;
+
+            if (item.life <= 0) {
+                item.mesh.visible = false;
+
+                continue;
+            }
+
+            const t = 1 - item.life / Ripples.DURATION;
+            item.mesh.scale.setScalar(0.8 + t * 2.6);
+            item.material.opacity = 0.85 * (1 - t) ** 1.5;
+        }
+    }
+
+    dispose(): void {
+        this.geometry.dispose();
+
+        for (const item of this.items) {
+            item.material.dispose();
+        }
     }
 }

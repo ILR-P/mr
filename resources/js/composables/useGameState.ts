@@ -5,12 +5,12 @@ import type { GameState, GameStateResponse } from '@/types/game';
 /**
  * Sincronizarea tablei prin polling (hostingul cPanel nu permite WebSockets).
  *
- * - interoghează /api/stare la fiecare `intervalMs`;
+ * - interoghează /api/stare la intervalul primit de la server (game.poll_ms);
  * - trimite versiunea curentă, iar serverul răspunde cu {unchanged: true}
  *   dacă nu s-a schimbat nimic (răspuns minuscul, nicio redesenare);
  * - se oprește cât timp tab-ul nu este vizibil și reîncepe imediat după.
  */
-export function useGameState(initial: GameState, intervalMs = 2000) {
+export function useGameState(initial: GameState) {
     const state = shallowRef<GameState>(initial);
     const online = ref(true);
     /** Cât timp e true, rezultatele polling-ului sunt ignorate (ex. o mutare în curs). */
@@ -64,10 +64,13 @@ export function useGameState(initial: GameState, intervalMs = 2000) {
             return;
         }
 
-        timer = setTimeout(async () => {
-            await refresh();
-            schedule();
-        }, intervalMs);
+        timer = setTimeout(
+            async () => {
+                await refresh();
+                schedule();
+            },
+            Math.max(500, state.value.game.poll_ms),
+        );
     }
 
     function clear(): void {

@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { contrastText, pawnLabel, pieceEmoji, placeMedal } from '@/lib/game';
+import {
+    contrastText,
+    formatDuration,
+    pawnLabel,
+    pieceEmoji,
+    placeMedal,
+} from '@/lib/game';
 import type { BoardTeam } from '@/types/game';
 
 withDefaults(
@@ -61,7 +67,14 @@ withDefaults(
             </span>
             <span class="shrink-0 text-right font-black tabular-nums">
                 <template v-if="team.finished">
-                    <span class="text-base">Locul {{ team.place }}</span>
+                    <span class="block text-base leading-tight"
+                        >Locul {{ team.place }}</span
+                    >
+                    <span
+                        v-if="team.finish_seconds !== null"
+                        class="block text-xs font-semibold opacity-70"
+                        >⏱ {{ formatDuration(team.finish_seconds) }}</span
+                    >
                 </template>
                 <template v-else-if="team.position === 0">
                     <span class="text-sm opacity-70">START</span>

@@ -386,6 +386,26 @@ const BUILDERS: Record<string, Builder> = {
 
 export const PIECE_KEYS = Object.keys(BUILDERS);
 
+/** Coroana aurie care plutește deasupra echipei de pe primul loc. */
+export function createLeaderCrown(): Mesh {
+    const gold = '#fbbf24';
+    const batch = new Batch();
+    batch.add(cyl(0.42, 0.36, 0.3, 12), gold, { p: [0, 0.15, 0] });
+    batch.add(cyl(0.45, 0.45, 0.08, 12), '#f59e0b', { p: [0, 0.04, 0] });
+
+    for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const x = Math.sin(a) * 0.36;
+        const z = Math.cos(a) * 0.36;
+        batch.add(cone(0.13, 0.38, 4), gold, { p: [x, 0.46, z], r: [0, a, 0] });
+        batch.add(ball(0.07, 6, 5), i % 2 ? '#ef4444' : '#38bdf8', {
+            p: [x, 0.68, z],
+        });
+    }
+
+    return batch.build(false);
+}
+
 /**
  * Construiește piesa unei echipe. Grupul întors are originea la baza soclului;
  * `figure` e partea care se turtește/întinde în animații.

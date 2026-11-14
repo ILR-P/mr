@@ -26,6 +26,10 @@ export type Scenery = {
     update: (time: number, dt: number) => void;
     /** Locurile de pe podium pentru primele 3 echipe. */
     podiumSlots: Vector3[];
+    /** Vârfurile hornurilor (de unde iese fumul). */
+    chimneys: Vector3[];
+    /** Lampa farului (de unde pleacă raza). */
+    lighthouseTop: Vector3;
     dispose: () => void;
 };
 
@@ -268,14 +272,21 @@ export function createScenery(layout: Layout, highQuality: boolean): Scenery {
         blades.rotation.z = -time * 0.9;
     });
 
+    const chimneys: Vector3[] = [];
     const roofs = ['#dc2626', '#2563eb', '#d97706', '#7c3aed'];
     [0.03, 0.14, 0.18].forEach((u, i) => {
         const spot = layout.spot(stoneAt(u), 4.6 + (i % 2), i === 1 ? 2 : -1);
         reserve(spot, 1.7);
-        place(
-            spot,
-            () => cottage(fixed, roofs[i % roofs.length]),
-            facing(spot, layout.pointAt(u)),
+        const turn = facing(spot, layout.pointAt(u));
+        place(spot, () => cottage(fixed, roofs[i % roofs.length]), turn);
+
+        // Hornul e la (0.42, 1.75, -0.2) în reperul casei.
+        chimneys.push(
+            new Vector3(
+                spot.x + 0.42 * Math.cos(turn) - 0.2 * Math.sin(turn),
+                ground(spot.x, spot.z) + 1.85,
+                spot.z - 0.42 * Math.sin(turn) - 0.2 * Math.cos(turn),
+            ),
         );
     });
 
@@ -975,6 +986,12 @@ export function createScenery(layout: Layout, highQuality: boolean): Scenery {
     return {
         group,
         podiumSlots,
+        chimneys,
+        lighthouseTop: new Vector3(
+            lighthouseSpot.x,
+            ground(lighthouseSpot.x, lighthouseSpot.z) + 3.65,
+            lighthouseSpot.z,
+        ),
         update: (time, dt) => {
             for (const updater of updaters) {
                 updater(time, dt);

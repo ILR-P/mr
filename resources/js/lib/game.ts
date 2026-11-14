@@ -49,6 +49,16 @@ export function pieceEmoji(piece: string | undefined): string | null {
     return label ? label.split(' ')[0] : null;
 }
 
+/** Durată în format m:ss sau h:mm:ss. */
+export function formatDuration(totalSeconds: number): string {
+    const seconds = Math.max(0, Math.floor(totalSeconds));
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = String(seconds % 60).padStart(2, '0');
+
+    return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
 /** Text scurt pentru o poziție de pe tablă. */
 export function positionLabel(position: number, finish: number): string {
     if (position <= 0) {

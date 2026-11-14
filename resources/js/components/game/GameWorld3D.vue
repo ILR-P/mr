@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import GameBoard from '@/components/game/GameBoard.vue';
-import type { GameWorld, ViewPadding, WorldTeam } from '@/game3d/world';
+import type {
+    GameWorld,
+    ViewPadding,
+    WorldEvent,
+    WorldTeam,
+} from '@/game3d/world';
 
 type Team3D = {
     id: number;
@@ -10,20 +15,35 @@ type Team3D = {
     piece: string;
     position: number;
     place: number | null;
+    rank: number;
 };
 
 const props = withDefaults(
     defineProps<{
         finish: number;
         teams: Team3D[];
-        /** Echipa pe care o urmărește camera (telefon). */
+        /** Echipa acestui telefon: primește inel și camera o urmărește. */
         followId?: number | null;
+        /** Telefon: camera pe piesa echipei (true) sau pe toată insula. */
+        followMode?: boolean;
+        /** Ecran mare: tur automat al camerei când nu se întâmplă nimic. */
+        tour?: boolean;
         quality?: 'high' | 'low';
         /** Zone acoperite de panouri suprapuse, în pixeli. */
         padding?: Partial<ViewPadding>;
     }>(),
-    { followId: null, quality: 'high', padding: () => ({}) },
+    {
+        followId: null,
+        followMode: true,
+        tour: true,
+        quality: 'high',
+        padding: () => ({}),
+    },
 );
+
+const emit = defineEmits<{
+    event: [event: WorldEvent];
+}>();
 
 const container = ref<HTMLDivElement | null>(null);
 const canvas = ref<HTMLCanvasElement | null>(null);
@@ -52,6 +72,7 @@ function toWorldTeams(teams: Team3D[]): WorldTeam[] {
         piece: team.piece,
         position: team.position,
         place: team.place,
+        rank: team.rank,
     }));
 }
 
@@ -86,9 +107,12 @@ onMounted(async () => {
             finish: props.finish,
             quality: props.quality,
             followId: props.followId,
+            tour: props.tour,
+            onEvent: (event) => emit('event', event),
         });
 
         world.value = instance;
+        instance.setFollowMode(props.followMode);
         resize();
         instance.setTeams(toWorldTeams(props.teams));
         status.value = 'ready';
@@ -114,8 +138,13 @@ watch(
 );
 
 watch(
-    () => props.followId,
-    (id) => world.value?.setFollow(id),
+    () => props.followMode,
+    (follow) => world.value?.setFollowMode(follow),
+);
+
+watch(
+    () => props.tour,
+    (tour) => world.value?.setTour(tour),
 );
 
 watch(() => props.padding, resize, { deep: true });

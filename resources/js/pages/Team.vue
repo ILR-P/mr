@@ -7,7 +7,13 @@ import GameWorld3D from '@/components/game/GameWorld3D.vue';
 import Standings from '@/components/game/Standings.vue';
 import { Toaster } from '@/components/ui/sonner';
 import { useGameState } from '@/composables/useGameState';
-import { contrastText, pawnLabel, placeMedal, postJson } from '@/lib/game';
+import {
+    contrastText,
+    pawnLabel,
+    pieceEmoji,
+    placeMedal,
+    postJson,
+} from '@/lib/game';
 import { move as moveRoute, undo as undoRoute } from '@/routes/api/team';
 import type { BoardTeam, GameState } from '@/types/game';
 
@@ -21,6 +27,7 @@ const props = defineProps<{
         finished: boolean;
         finished_at: string | null;
         place: number | null;
+        can_undo: boolean;
     };
     token: string;
     initialState: GameState;
@@ -33,6 +40,18 @@ const state = game.state;
 const me = computed<BoardTeam | null>(
     () => state.value.teams.find((team) => team.id === props.team.id) ?? null,
 );
+
+/** Organizatorul a pus jocul pe pauză: nu se poate muta. */
+const locked = computed(() => state.value.game.locked);
+const announcement = computed(() => state.value.game.announcement);
+
+/** Există o mutare de anulat? (vine de la server la fiecare răspuns) */
+const canUndo = ref(props.team.can_undo);
+
+/** Camera 3D: pe piesa mea sau pe toată insula. */
+const followMode = ref(true);
+
+type MoveResponse = { state: GameState; team: { can_undo: boolean } };
 
 const finish = computed(() => state.value.finish);
 const squares = computed(() => state.value.squares);
@@ -64,6 +83,14 @@ function queue(delta: number): void {
         return;
     }
 
+    if (locked.value) {
+        toast.info('Jocul este în pauză. Așteaptă semnalul organizatorului.');
+
+        return;
+    }
+
+    // Ca să se vadă săritura, camera revine pe piesa mea.
+    followMode.value = true;
     optimistic.value = clamp(display.value + delta);
     navigator.vibrate?.(15);
     void flush();
@@ -83,11 +110,12 @@ async function flush(): Promise<void> {
             optimistic.value !== confirmed.value
         ) {
             const delta = optimistic.value - confirmed.value;
-            const response = await postJson<{ state: GameState }>(
+            const response = await postJson<MoveResponse>(
                 moveRoute.url(props.token),
                 { delta },
             );
             game.apply(response.state);
+            canUndo.value = response.team.can_undo;
         }
     } catch (error) {
         toast.error(
@@ -112,10 +140,12 @@ async function undo(): Promise<void> {
     game.paused.value = true;
 
     try {
-        const response = await postJson<{ state: GameState }>(
+        const response = await postJson<MoveResponse>(
             undoRoute.url(props.token),
         );
         game.apply(response.state);
+        canUndo.value = response.team.can_undo;
+        followMode.value = true;
         toast.success('Ultima mutare a fost anulată.');
     } catch (error) {
         toast.error(
@@ -211,7 +241,10 @@ const positionTitle = computed(() => {
                 class="flex size-11 shrink-0 items-center justify-center rounded-full border-[3px] border-white text-xl font-black shadow"
                 :style="{ background: headerColor, color: headerText }"
             >
-                {{ pawnLabel(me?.name ?? team.name) }}
+                {{
+                    pieceEmoji(me?.piece ?? team.piece) ??
+                    pawnLabel(me?.name ?? team.name)
+                }}
             </span>
             <div class="min-w-0 flex-1">
                 <p class="text-xs font-semibold uppercase opacity-80">
@@ -238,51 +271,87 @@ const positionTitle = computed(() => {
         </div>
 
         <main v-else class="mx-auto flex max-w-md flex-col gap-4 p-4 pb-10">
-            <!-- Poziția curentă -->
-            <section
-                class="relative overflow-hidden rounded-3xl bg-white p-5 text-center shadow-sm"
+            <!-- Anunțul organizatorului și pauza -->
+            <p
+                v-if="announcement"
+                :key="announcement.at"
+                class="announce rounded-2xl bg-amber-400 px-4 py-3 text-center text-lg font-black text-slate-900 shadow"
             >
-                <p
-                    class="text-sm font-bold tracking-wider text-slate-500 uppercase"
+                📣 {{ announcement.text }}
+            </p>
+            <p
+                v-if="locked"
+                class="rounded-2xl bg-rose-500 px-4 py-3 text-center text-base font-black text-white shadow"
+            >
+                ⏸ Jocul este în pauză. Așteaptă semnalul organizatorului.
+            </p>
+
+            <!-- Lumea 3D cu poziția curentă peste ea -->
+            <section
+                class="relative h-[40dvh] max-h-96 min-h-64 overflow-hidden rounded-3xl bg-sky-300 shadow-sm"
+            >
+                <GameWorld3D
+                    :finish="finish"
+                    :teams="worldTeams"
+                    :follow-id="me.id"
+                    :follow-mode="followMode"
+                    quality="low"
+                />
+
+                <div
+                    class="pointer-events-none absolute bottom-3 left-3 rounded-2xl bg-white/90 px-4 py-2 text-left shadow-lg backdrop-blur"
                 >
-                    {{
-                        me.finished
-                            ? 'Ai ajuns la FINISH'
-                            : display === 0
-                              ? 'Ești la'
-                              : 'Ești pe pătrățelul'
-                    }}
-                </p>
-                <p
-                    :key="display"
-                    class="position-number my-1 leading-none font-black tabular-nums"
-                    :class="display === 0 ? 'text-7xl' : 'text-[7.5rem]'"
-                    :style="{ color: headerColor }"
+                    <p
+                        class="text-[11px] font-bold tracking-wider text-slate-500 uppercase"
+                    >
+                        {{
+                            me.finished
+                                ? 'Ai ajuns la FINISH'
+                                : display === 0
+                                  ? 'Ești la'
+                                  : 'Ești pe pătrățelul'
+                        }}
+                    </p>
+                    <p
+                        :key="display"
+                        class="position-number leading-none font-black tabular-nums"
+                        :class="display === 0 ? 'text-4xl' : 'text-6xl'"
+                        :style="{ color: headerColor }"
+                    >
+                        {{ positionTitle }}
+                    </p>
+                    <p class="text-xs font-semibold text-slate-500">
+                        <template v-if="me.finished">
+                            {{ placeMedal(me.place) }} Locul {{ me.place }}
+                        </template>
+                        <template v-else>
+                            din {{ squares }} · mai ai {{ finish - display }}
+                        </template>
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    class="tap absolute top-3 right-3 rounded-full bg-slate-900/70 px-3 py-2 text-sm font-bold text-white shadow-lg backdrop-blur active:scale-95"
+                    @click="followMode = !followMode"
                 >
-                    {{ positionTitle }}
-                </p>
-                <p class="text-base font-semibold text-slate-500">
-                    <template v-if="me.finished">
-                        {{ placeMedal(me.place) }} Locul {{ me.place }}
-                    </template>
-                    <template v-else>
-                        din {{ squares }} · mai ai {{ finish - display }} până
-                        la FINISH
-                    </template>
-                </p>
-                <div class="mt-4 h-3 overflow-hidden rounded-full bg-slate-200">
+                    {{ followMode ? '🗺 Toată insula' : '📍 Piesa mea' }}
+                </button>
+
+                <span
+                    v-if="busy"
+                    class="absolute top-4 left-4 size-2.5 animate-ping rounded-full bg-white"
+                />
+
+                <div class="absolute inset-x-0 bottom-0 h-1.5 bg-black/20">
                     <div
-                        class="h-full rounded-full transition-all duration-500"
+                        class="h-full transition-all duration-500"
                         :style="{
                             width: `${(display / finish) * 100}%`,
                             background: headerColor,
                         }"
                     />
                 </div>
-                <span
-                    v-if="busy"
-                    class="absolute top-3 right-3 size-2.5 animate-ping rounded-full bg-sky-500"
-                />
             </section>
 
             <!-- −1 / +1 -->
@@ -290,7 +359,7 @@ const positionTitle = computed(() => {
                 <button
                     type="button"
                     class="tap h-28 rounded-3xl bg-rose-500 text-5xl font-black text-white shadow-[0_6px_0_#be123c] active:translate-y-1 active:shadow-[0_2px_0_#be123c] disabled:opacity-40"
-                    :disabled="display <= 0"
+                    :disabled="locked || display <= 0"
                     aria-label="Înapoi un pătrățel"
                     @click="queue(-1)"
                 >
@@ -299,7 +368,7 @@ const positionTitle = computed(() => {
                 <button
                     type="button"
                     class="tap h-28 rounded-3xl bg-emerald-500 text-5xl font-black text-white shadow-[0_6px_0_#047857] active:translate-y-1 active:shadow-[0_2px_0_#047857] disabled:opacity-40"
-                    :disabled="display >= finish"
+                    :disabled="locked || display >= finish"
                     aria-label="Înainte un pătrățel"
                     @click="queue(1)"
                 >
@@ -357,7 +426,7 @@ const positionTitle = computed(() => {
                     <button
                         type="button"
                         class="tap h-16 rounded-2xl bg-rose-100 text-lg font-black text-rose-700 active:scale-95 disabled:opacity-40"
-                        :disabled="display <= 0"
+                        :disabled="locked || display <= 0"
                         @click="queue(-steps)"
                     >
                         ◀ Înapoi {{ steps }}
@@ -365,7 +434,7 @@ const positionTitle = computed(() => {
                     <button
                         type="button"
                         class="tap h-16 rounded-2xl bg-emerald-100 text-lg font-black text-emerald-700 active:scale-95 disabled:opacity-40"
-                        :disabled="display >= finish"
+                        :disabled="locked || display >= finish"
                         @click="queue(steps)"
                     >
                         Înainte {{ steps }} ▶
@@ -376,23 +445,11 @@ const positionTitle = computed(() => {
             <button
                 type="button"
                 class="tap h-14 rounded-2xl border-2 border-slate-300 bg-white text-base font-bold text-slate-700 active:scale-[0.98] disabled:opacity-40"
-                :disabled="busy"
+                :disabled="busy || locked || !canUndo"
                 @click="undo"
             >
                 ↶ Anulează ultima mutare
             </button>
-
-            <!-- Lumea 3D: camera urmărește piesa echipei -->
-            <section
-                class="h-72 overflow-hidden rounded-3xl bg-sky-300 shadow-sm"
-            >
-                <GameWorld3D
-                    :finish="finish"
-                    :teams="worldTeams"
-                    :follow-id="me.id"
-                    quality="low"
-                />
-            </section>
 
             <section class="rounded-3xl bg-white p-4 shadow-sm">
                 <p class="mb-3 text-lg font-black">🏆 Clasament</p>
@@ -426,6 +483,10 @@ const positionTitle = computed(() => {
 .team-page {
     -webkit-user-select: none;
     user-select: none;
+}
+
+.announce {
+    animation: bump 0.5s ease-out;
 }
 
 .position-number {

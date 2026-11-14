@@ -3,9 +3,13 @@ import { Head, Link, router, useForm, usePoll } from '@inertiajs/vue3';
 import {
     Check,
     Copy,
+    Download,
     ExternalLink,
+    Megaphone,
     MonitorPlay,
+    Pause,
     Pencil,
+    Play,
     Plus,
     QrCode as QrIcon,
     RefreshCw,
@@ -41,7 +45,9 @@ import {
     index as adminIndex,
     qr as qrRoute,
     reset as resetRoute,
+    settings as settingsRoute,
 } from '@/routes/admin';
+import { csv as historyCsv } from '@/routes/admin/history';
 import {
     destroy as destroyTeam,
     position as positionRoute,
@@ -76,6 +82,7 @@ const props = defineProps<{
     state: GameState;
     teams: AdminTeam[];
     moves: MoveRow[];
+    movesTotal: number;
     pieces: string[];
 }>();
 
@@ -86,7 +93,7 @@ defineOptions({
 });
 
 // Panoul se reîmprospătează singur (poziții, istoric).
-usePoll(3000, { only: ['state', 'teams', 'moves'] });
+usePoll(3000, { only: ['state', 'teams', 'moves', 'movesTotal'] });
 
 // Admin-ul păstrează tabla plată: aici contează controlul, nu spectacolul.
 
@@ -118,6 +125,35 @@ function suggestColor(): string {
         PRESET_COLORS.find((color) => !used.has(color)) ??
         PRESET_COLORS[props.teams.length % PRESET_COLORS.length]
     );
+}
+
+/* ---------- Setările jocului: titlu, pauză, anunț ---------- */
+
+const game = computed(() => props.state.game);
+const titleForm = useForm({ title: props.state.game.title });
+const announceForm = useForm({
+    announcement: props.state.game.announcement?.text ?? '',
+});
+
+function saveTitle(): void {
+    titleForm.submit(settingsRoute(), { preserveScroll: true });
+}
+
+function togglePause(): void {
+    router.post(
+        settingsRoute.url(),
+        { locked: !game.value.locked },
+        { preserveScroll: true },
+    );
+}
+
+function sendAnnouncement(): void {
+    announceForm.submit(settingsRoute(), { preserveScroll: true });
+}
+
+function clearAnnouncement(): void {
+    announceForm.announcement = '';
+    sendAnnouncement();
 }
 
 /* ---------- Adăugare echipă ---------- */
@@ -297,6 +333,85 @@ function formatTime(iso: string | null): string {
             </div>
         </div>
 
+        <!-- Setările jocului -->
+        <section class="grid gap-4 rounded-2xl border p-4 lg:grid-cols-3">
+            <form class="grid content-start gap-2" @submit.prevent="saveTitle">
+                <Label for="game-title">Titlul de pe ecranul mare</Label>
+                <div class="flex gap-2">
+                    <Input
+                        id="game-title"
+                        v-model="titleForm.title"
+                        maxlength="40"
+                    />
+                    <Button
+                        type="submit"
+                        variant="outline"
+                        :disabled="titleForm.processing"
+                        >Salvează</Button
+                    >
+                </div>
+                <InputError :message="titleForm.errors.title" />
+            </form>
+
+            <div class="grid content-start gap-2">
+                <Label>Pauză</Label>
+                <Button
+                    :variant="game.locked ? 'default' : 'outline'"
+                    class="justify-start"
+                    @click="togglePause"
+                >
+                    <Play v-if="game.locked" />
+                    <Pause v-else />
+                    {{ game.locked ? 'Reia jocul' : 'Pune jocul pe pauză' }}
+                </Button>
+                <p class="text-xs text-muted-foreground">
+                    {{
+                        game.locked
+                            ? 'Echipele NU pot muta acum. Tu poți muta din acest panou.'
+                            : 'În pauză, echipele nu își pot muta pionul.'
+                    }}
+                </p>
+            </div>
+
+            <form
+                class="grid content-start gap-2"
+                @submit.prevent="sendAnnouncement"
+            >
+                <Label for="announcement">Anunț pe toate ecranele</Label>
+                <div class="flex gap-2">
+                    <Input
+                        id="announcement"
+                        v-model="announceForm.announcement"
+                        maxlength="140"
+                        placeholder="ex. Pauză 10 minute!"
+                    />
+                    <Button
+                        type="submit"
+                        variant="outline"
+                        :disabled="announceForm.processing"
+                    >
+                        <Megaphone /> Trimite
+                    </Button>
+                </div>
+                <InputError :message="announceForm.errors.announcement" />
+                <p
+                    v-if="game.announcement"
+                    class="flex items-center justify-between gap-2 rounded-md bg-amber-100 px-3 py-1.5 text-sm text-amber-900"
+                >
+                    <span class="truncate"
+                        >📣 Afișat acum: {{ game.announcement.text }}</span
+                    >
+                    <button
+                        type="button"
+                        class="shrink-0 font-bold underline"
+                        @click="clearAnnouncement"
+                    >
+                        Șterge
+                    </button>
+                </p>
+            </form>
+        </section>
+
         <!-- Echipe -->
         <section class="rounded-2xl border">
             <div
@@ -475,12 +590,19 @@ function formatTime(iso: string | null): string {
 
         <!-- Istoric -->
         <section class="rounded-2xl border">
-            <h2 class="border-b p-4 text-lg font-bold">
-                Istoricul mutărilor
-                <span class="text-sm font-normal text-muted-foreground"
-                    >(ultimele 150)</span
-                >
-            </h2>
+            <div
+                class="flex flex-wrap items-center justify-between gap-2 border-b p-4"
+            >
+                <h2 class="text-lg font-bold">
+                    Istoricul mutărilor
+                    <span class="text-sm font-normal text-muted-foreground"
+                        >(ultimele 150 din {{ movesTotal }})</span
+                    >
+                </h2>
+                <Button as-child size="sm" variant="outline">
+                    <a :href="historyCsv().url"><Download /> Exportă CSV</a>
+                </Button>
+            </div>
             <div class="max-h-[480px] overflow-auto">
                 <table class="w-full text-sm">
                     <thead
