@@ -1,0 +1,33 @@
+# -----------------------------------------------------------------------------
+# Varianta B (fallback) pentru cPanel: proiectul e urcat direct în public_html
+# și NU poți schimba „Document Root” spre folderul /public.
+#
+# Toate cererile sunt trimise intern în /public, așa că fișierele din rădăcina
+# proiectului (.env, vendor/, storage/, composer.json ...) nu pot fi accesate
+# din browser. Varianta recomandată rămâne Document Root = .../public
+# (vezi DEPLOY_CPANEL.md). În acea variantă acest fișier este ignorat.
+# -----------------------------------------------------------------------------
+
+Options -Indexes
+
+# Blochează orice fișier ascuns (.env, .git, .htaccess etc.) pentru siguranță
+<FilesMatch "^\.">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Transmite headerul Authorization mai departe (unele servere îl pierd)
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Lasă neatinse validările pentru certificatul SSL (AutoSSL / Let's Encrypt)
+    RewriteRule ^\.well-known/(acme-challenge|pki-validation|cpanel-dcv)/ - [L]
+
+    # Trimite totul în /public (o singură dată, fără bucle)
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L,QSA]
+</IfModule>

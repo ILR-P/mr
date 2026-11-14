@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Team;
+use App\Services\GameBoard;
+
+final class TeamPresenter
+{
+    /**
+     * Datele unei echipe pentru pagina ei de pe telefon.
+     *
+     * @return array{id: int, name: string, color: string, position: int, finished: bool, finished_at: string|null, place: int|null}
+     */
+    public static function forTeam(Team $team, GameBoard $board): array
+    {
+        return [
+            'id' => $team->id,
+            'name' => $team->name,
+            'color' => $team->color,
+            'position' => $team->position,
+            'finished' => $team->isFinished(),
+            'finished_at' => $team->finished_at?->toIso8601String(),
+            'place' => $board->placeOf($team),
+        ];
+    }
+}
