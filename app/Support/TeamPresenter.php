@@ -10,7 +10,7 @@ final class TeamPresenter
     /**
      * Datele unei echipe pentru pagina ei de pe telefon.
      *
-     * @return array{id: int, name: string, color: string, position: int, finished: bool, finished_at: string|null, place: int|null}
+     * @return array{id: int, name: string, color: string, piece: string, position: int, finished: bool, finished_at: string|null, place: int|null}
      */
     public static function forTeam(Team $team, GameBoard $board): array
     {
@@ -18,6 +18,7 @@ final class TeamPresenter
             'id' => $team->id,
             'name' => $team->name,
             'color' => $team->color,
+            'piece' => $team->piece,
             'position' => $team->position,
             'finished' => $team->isFinished(),
             'finished_at' => $team->finished_at?->toIso8601String(),

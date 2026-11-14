@@ -245,3 +245,31 @@ test('seeder-ul creează adminul și 3 echipe de test', function () {
         ->and(Team::count())->toBe(3)
         ->and(Team::pluck('token')->filter()->count())->toBe(3);
 });
+
+test('echipele noi primesc automat piese diferite', function () {
+    $teams = Team::factory()->count(count(Team::PIECES))->create();
+
+    expect($teams->pluck('piece')->unique()->count())->toBe(count(Team::PIECES))
+        ->and(Team::PIECES)->toContain(...$teams->pluck('piece')->all());
+
+    // După ce toate piesele sunt folosite, se refolosește una existentă.
+    expect(Team::PIECES)->toContain(Team::factory()->create()->piece);
+});
+
+test('piesa apare în starea jocului și poate fi schimbată din admin', function () {
+    $team = Team::factory()->create(['piece' => 'rocket']);
+
+    $this->getJson(route('api.state'))->assertJsonPath('teams.0.piece', 'rocket');
+
+    $this->actingAs(User::factory()->create());
+
+    $this->put(route('admin.teams.update', $team), [
+        'name' => $team->name, 'color' => '#112233', 'piece' => 'penguin',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    expect($team->fresh()->piece)->toBe('penguin');
+
+    $this->put(route('admin.teams.update', $team), [
+        'name' => $team->name, 'color' => '#112233', 'piece' => 'tanc',
+    ])->assertSessionHasErrors('piece');
+    expect($team->fresh()->piece)->toBe('penguin');
+});

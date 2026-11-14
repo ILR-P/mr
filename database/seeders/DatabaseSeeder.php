@@ -53,9 +53,9 @@ class DatabaseSeeder extends Seeder
         }
 
         $teams = [
-            ['name' => 'Echipa Roșie', 'color' => '#e53935'],
-            ['name' => 'Echipa Albastră', 'color' => '#1e88e5'],
-            ['name' => 'Echipa Verde', 'color' => '#43a047'],
+            ['name' => 'Echipa Roșie', 'color' => '#e53935', 'piece' => 'rocket'],
+            ['name' => 'Echipa Albastră', 'color' => '#1e88e5', 'piece' => 'duck'],
+            ['name' => 'Echipa Verde', 'color' => '#43a047', 'piece' => 'robot'],
         ];
 
         foreach ($teams as $team) {

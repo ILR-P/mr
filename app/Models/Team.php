@@ -16,18 +16,29 @@ use Illuminate\Support\Str;
  * @property int $id
  * @property string $name
  * @property string $color
+ * @property string $piece
  * @property string $token
  * @property int $position
  * @property CarbonInterface|null $finished_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'color'])]
+#[Fillable(['name', 'color', 'piece'])]
 #[Hidden(['token'])]
 class Team extends Model
 {
     /** @use HasFactory<TeamFactory> */
     use HasFactory;
+
+    /**
+     * Piesele 3D disponibile (cheile sunt folosite de frontend).
+     *
+     * @var list<string>
+     */
+    public const PIECES = [
+        'rocket', 'duck', 'robot', 'ufo', 'sailboat', 'crown', 'cat', 'dino',
+        'ghost', 'snowman', 'cactus', 'donut', 'mushroom', 'balloon', 'car', 'penguin',
+    ];
 
     protected $attributes = [
         'position' => 0,
@@ -37,7 +48,20 @@ class Team extends Model
     {
         static::creating(function (Team $team): void {
             $team->token ??= static::generateToken();
+            $team->piece ??= static::nextFreePiece();
         });
+    }
+
+    /**
+     * Prima piesă nefolosită de altă echipă (sau cea mai rar folosită).
+     */
+    public static function nextFreePiece(): string
+    {
+        $used = static::query()->pluck('piece')->countBy();
+
+        return collect(self::PIECES)
+            ->sortBy(fn (string $piece) => $used->get($piece, 0))
+            ->first() ?? self::PIECES[0];
     }
 
     public static function generateToken(): string

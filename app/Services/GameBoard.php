@@ -102,6 +102,7 @@ class GameBoard
             'id' => $team->id,
             'name' => $team->name,
             'color' => $team->color,
+            'piece' => $team->piece,
             'position' => $team->position,
             'finished' => $team->isFinished(),
             'finished_at' => $team->finished_at?->toIso8601String(),

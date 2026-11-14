@@ -102,7 +102,7 @@ class GameAdminController extends Controller
     }
 
     /**
-     * @return array{state: array<string, mixed>, teams: array<int, array<string, mixed>>}
+     * @return array{state: array<string, mixed>, teams: array<int, array<string, mixed>>, pieces: list<string>}
      */
     private function teamsPayload(GameBoard $board): array
     {
@@ -112,11 +112,12 @@ class GameAdminController extends Controller
             'id' => $team->id,
             'name' => $team->name,
             'color' => $team->color,
+            'piece' => $team->piece,
             'position' => $team->position,
             'finished' => $team->isFinished(),
             'url' => route('team.show', $team->token),
         ])->values()->all();
 
-        return ['state' => $state, 'teams' => $teams];
+        return ['state' => $state, 'teams' => $teams, 'pieces' => Team::PIECES];
     }
 }
