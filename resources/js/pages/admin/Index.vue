@@ -612,7 +612,11 @@ function formatTime(iso: string | null): string {
                         v-model="editForm.piece"
                         class="h-10 rounded-md border bg-background px-2 text-sm"
                     >
-                        <option v-for="piece in pieces" :key="piece" :value="piece">
+                        <option
+                            v-for="piece in pieces"
+                            :key="piece"
+                            :value="piece"
+                        >
                             {{ PIECE_LABELS[piece] ?? piece }}
                         </option>
                     </select>

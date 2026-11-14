@@ -9,16 +9,7 @@ import {
     Vector3,
 } from 'three';
 import type { Object3D } from 'three';
-import {
-    Batch,
-    ball,
-    box,
-    cone,
-    cyl,
-    dome,
-    lerp,
-    seededRandom,
-} from './batch';
+import { Batch, ball, box, cone, cyl, dome, lerp, seededRandom } from './batch';
 import { Snowfall } from './effects';
 import { bannerTexture, numberTexture } from './labels';
 import { WATER_LEVEL } from './layout';
@@ -683,7 +674,11 @@ export function createScenery(layout: Layout, highQuality: boolean): Scenery {
     ) => {
         let placed = 0;
 
-        for (let attempt = 0; attempt < count * 60 && placed < count; attempt++) {
+        for (
+            let attempt = 0;
+            attempt < count * 60 && placed < count;
+            attempt++
+        ) {
             const x = lerp(bounds.minX, bounds.maxX, random());
             const z = lerp(bounds.minZ, bounds.maxZ, random());
             const near = layout.nearest(x, z);
@@ -734,7 +729,13 @@ export function createScenery(layout: Layout, highQuality: boolean): Scenery {
         });
     };
 
-    const flowerColors = ['#f472b6', '#facc15', '#f8fafc', '#fb7185', '#a78bfa'];
+    const flowerColors = [
+        '#f472b6',
+        '#facc15',
+        '#f8fafc',
+        '#fb7185',
+        '#a78bfa',
+    ];
     const flower = () => {
         fixed.add(cyl(0.02, 0.02, 0.24, 4), '#3f9142', { p: [0, 0.12, 0] });
         fixed.add(
@@ -777,9 +778,7 @@ export function createScenery(layout: Layout, highQuality: boolean): Scenery {
             });
         }),
     );
-    scatter('forest', 9, 2.6, 7.4, 0.5, (x, y, z) =>
-        prop(x, y, z, rock(ROCK)),
-    );
+    scatter('forest', 9, 2.6, 7.4, 0.5, (x, y, z) => prop(x, y, z, rock(ROCK)));
 
     // Zona râului
     scatter('river', 16, 3.2, 7.4, 1.0, (x, y, z) =>
@@ -964,7 +963,8 @@ export function createScenery(layout: Layout, highQuality: boolean): Scenery {
                 10 + Math.sin(a * 2.3) * 1.2 + (bird.offset % 1) * 3,
                 -4 + Math.sin(a) * 21,
             );
-            bird.body.rotation.y = Math.atan2(-Math.sin(a), Math.cos(a)) + Math.PI / 2;
+            bird.body.rotation.y =
+                Math.atan2(-Math.sin(a), Math.cos(a)) + Math.PI / 2;
 
             const flap = Math.sin(time * 9 + bird.offset * 5) * 0.6;
             bird.left.rotation.z = flap;

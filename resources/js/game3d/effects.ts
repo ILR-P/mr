@@ -1,5 +1,4 @@
 import {
-    AdditiveBlending,
     BufferAttribute,
     BufferGeometry,
     Color,
@@ -45,7 +44,8 @@ export class Fireworks {
 
     constructor() {
         this.positions = new Float32Array(this.max * 3);
-        this.colors = new Float32Array(this.max * 3);
+        // RGBA: canalul alfa stinge treptat fiecare scânteie.
+        this.colors = new Float32Array(this.max * 4);
         this.base = new Float32Array(this.max * 3);
         this.velocities = new Float32Array(this.max * 3);
         this.life = new Float32Array(this.max);
@@ -56,18 +56,20 @@ export class Fireworks {
             'position',
             new BufferAttribute(this.positions, 3),
         );
-        geometry.setAttribute('color', new BufferAttribute(this.colors, 3));
+        geometry.setAttribute('color', new BufferAttribute(this.colors, 4));
 
+        // Scena e luminoasă (zi), deci scânteile sunt opace și mari, nu aditive.
         this.object = new Points(
             geometry,
             new PointsMaterial({
-                size: 0.55,
+                size: 0.9,
                 vertexColors: true,
-                blending: AdditiveBlending,
                 transparent: true,
                 depthWrite: false,
+                depthTest: false,
             }),
         );
+        this.object.renderOrder = 5;
         this.object.frustumCulled = false;
         this.object.visible = false;
     }
@@ -166,11 +168,11 @@ export class Fireworks {
             this.positions[i * 3 + 1] += this.velocities[i * 3 + 1] * dt;
             this.positions[i * 3 + 2] += this.velocities[i * 3 + 2] * dt;
 
-            // Cu blending aditiv, „stingerea” înseamnă culoare spre negru.
             const fade = Math.max(this.life[i] / this.duration[i], 0);
-            this.colors[i * 3] = this.base[i * 3] * fade;
-            this.colors[i * 3 + 1] = this.base[i * 3 + 1] * fade;
-            this.colors[i * 3 + 2] = this.base[i * 3 + 2] * fade;
+            this.colors[i * 4] = this.base[i * 3];
+            this.colors[i * 4 + 1] = this.base[i * 3 + 1];
+            this.colors[i * 4 + 2] = this.base[i * 3 + 2];
+            this.colors[i * 4 + 3] = Math.min(fade * 2.2, 1);
         }
 
         this.alive = alive;

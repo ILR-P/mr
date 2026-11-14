@@ -73,7 +73,10 @@ export function createLayout(finish: number) {
 
     const pointAt = (u: number) => curve.getPointAt(clamp(u, 0, 1));
     const tangentAt = (u: number) =>
-        curve.getTangentAt(clamp(u, 0, 1)).setY(0).normalize();
+        curve
+            .getTangentAt(clamp(u, 0, 1))
+            .setY(0)
+            .normalize();
 
     /** Normala la traseu în planul orizontal (spre „stânga” direcției de mers). */
     const normalAt = (u: number) => {
@@ -270,7 +273,8 @@ export function createLayout(finish: number) {
         const dr = riverDistance(x, z);
 
         if (dr < 2.6) {
-            y = lerp(-1.4, y, smoothstep(1.0, 2.6, dr));
+            // Doar adâncim (în larg fundul e deja mai jos decât albia).
+            y = Math.min(y, lerp(-1.4, y, smoothstep(1.0, 2.6, dr)));
         }
 
         return y;

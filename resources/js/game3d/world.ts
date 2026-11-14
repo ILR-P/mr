@@ -227,7 +227,7 @@ export class GameWorld {
             actor.place = team.place;
         }
 
-        for (const actor of [...this.actors.values()]) {
+        for (const actor of this.actors.values()) {
             if (!seen.has(actor.id)) {
                 this.removeActor(actor);
             }
@@ -250,7 +250,11 @@ export class GameWorld {
         this.followId = id;
     }
 
-    resize(width: number, height: number, padding?: Partial<ViewPadding>): void {
+    resize(
+        width: number,
+        height: number,
+        padding?: Partial<ViewPadding>,
+    ): void {
         this.width = Math.max(1, width);
         this.height = Math.max(1, height);
         this.padding = { top: 0, right: 0, bottom: 0, left: 0, ...padding };
@@ -287,7 +291,7 @@ export class GameWorld {
         cancelAnimationFrame(this.frame);
         document.removeEventListener('visibilitychange', this.onVisibility);
 
-        for (const actor of [...this.actors.values()]) {
+        for (const actor of this.actors.values()) {
             this.removeActor(actor);
         }
 
@@ -487,7 +491,8 @@ export class GameWorld {
 
         if (!actor.hop) {
             if (actor.stone !== actor.target) {
-                const next = actor.stone + Math.sign(actor.target - actor.stone);
+                const next =
+                    actor.stone + Math.sign(actor.target - actor.stone);
                 const last = next === actor.target;
                 this.startHop(
                     actor,
@@ -582,11 +587,7 @@ export class GameWorld {
             actor.id === this.followId ||
             this.time - actor.movedAt < 6;
         const material = actor.tag.material;
-        material.opacity = lerp(
-            material.opacity,
-            showTag ? 1 : 0,
-            damp(6, dt),
-        );
+        material.opacity = lerp(material.opacity, showTag ? 1 : 0, damp(6, dt));
         actor.tag.visible = material.opacity > 0.03;
 
         if (actor.ring) {
@@ -642,7 +643,9 @@ export class GameWorld {
             const fits = corners.every((corner) => {
                 probe.copy(corner).project(this.camera);
 
-                return Math.abs(probe.x) <= limitX && Math.abs(probe.y) <= limitY;
+                return (
+                    Math.abs(probe.x) <= limitX && Math.abs(probe.y) <= limitY
+                );
             });
 
             if (fits) {
@@ -715,7 +718,10 @@ export class GameWorld {
                 // La finish dăm camera puțin înapoi ca să se vadă artificiile.
                 distance = this.followId !== null ? 30 : 34;
                 this.lookGoal.y = 3.2;
-                this.focusUntil = Math.max(this.focusUntil, this.celebrateUntil);
+                this.focusUntil = Math.max(
+                    this.focusUntil,
+                    this.celebrateUntil,
+                );
             }
         } else {
             this.lookGoal.copy(this.center);
