@@ -2,6 +2,7 @@ export type BoardTeam = {
     id: number;
     name: string;
     color: string;
+    piece: string;
     position: number;
     finished: boolean;
     finished_at: string | null;

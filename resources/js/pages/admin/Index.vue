@@ -29,7 +29,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { contrastText, pawnLabel, positionLabel } from '@/lib/game';
+import {
+    contrastText,
+    pawnLabel,
+    PIECE_LABELS,
+    pieceEmoji,
+    positionLabel,
+} from '@/lib/game';
 import { home } from '@/routes';
 import {
     index as adminIndex,
@@ -49,6 +55,7 @@ type AdminTeam = {
     id: number;
     name: string;
     color: string;
+    piece: string;
     position: number;
     finished: boolean;
     url: string;
@@ -69,6 +76,7 @@ const props = defineProps<{
     state: GameState;
     teams: AdminTeam[];
     moves: MoveRow[];
+    pieces: string[];
 }>();
 
 defineOptions({
@@ -79,6 +87,8 @@ defineOptions({
 
 // Panoul se reîmprospătează singur (poziții, istoric).
 usePoll(3000, { only: ['state', 'teams', 'moves'] });
+
+// Admin-ul păstrează tabla plată: aici contează controlul, nu spectacolul.
 
 const finish = computed(() => props.state.finish);
 
@@ -127,13 +137,14 @@ function createTeam(): void {
 /* ---------- Editare echipă ---------- */
 
 const editing = ref<AdminTeam | null>(null);
-const editForm = useForm({ name: '', color: '#000000' });
+const editForm = useForm({ name: '', color: '#000000', piece: '' });
 
 function openEdit(team: AdminTeam): void {
     editing.value = team;
     editForm.clearErrors();
     editForm.name = team.name;
     editForm.color = team.color;
+    editForm.piece = team.piece;
 }
 
 function saveEdit(): void {
@@ -343,7 +354,7 @@ function formatTime(iso: string | null): string {
                                 color: contrastText(team.color),
                             }"
                         >
-                            {{ pawnLabel(team.name) }}
+                            {{ pieceEmoji(team.piece) ?? pawnLabel(team.name) }}
                         </span>
                         <div class="min-w-0">
                             <p class="truncate font-bold">
@@ -593,6 +604,19 @@ function formatTime(iso: string | null): string {
                         class="h-10 w-20 cursor-pointer rounded-md border"
                     />
                     <InputError :message="editForm.errors.color" />
+                </div>
+                <div class="grid gap-2">
+                    <Label for="edit-piece">Piesa 3D</Label>
+                    <select
+                        id="edit-piece"
+                        v-model="editForm.piece"
+                        class="h-10 rounded-md border bg-background px-2 text-sm"
+                    >
+                        <option v-for="piece in pieces" :key="piece" :value="piece">
+                            {{ PIECE_LABELS[piece] ?? piece }}
+                        </option>
+                    </select>
+                    <InputError :message="editForm.errors.piece" />
                 </div>
                 <DialogFooter class="gap-2">
                     <DialogClose as-child>

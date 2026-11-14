@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { contrastText, pawnLabel, placeMedal } from '@/lib/game';
+import { contrastText, pawnLabel, pieceEmoji, placeMedal } from '@/lib/game';
 import type { BoardTeam } from '@/types/game';
 
 withDefaults(
@@ -42,7 +42,7 @@ withDefaults(
                     color: contrastText(team.color),
                 }"
             >
-                {{ pawnLabel(team.name) }}
+                {{ pieceEmoji(team.piece) ?? pawnLabel(team.name) }}
             </span>
             <span class="min-w-0 flex-1">
                 <span class="block truncate font-bold">{{ team.name }}</span>

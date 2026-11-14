@@ -22,6 +22,33 @@ export function pawnLabel(name: string): string {
     return (cleaned || name).charAt(0).toUpperCase();
 }
 
+/** Numele pieselor 3D, pentru panoul de admin. */
+export const PIECE_LABELS: Record<string, string> = {
+    rocket: '🚀 Rachetă',
+    duck: '🦆 Rățușcă',
+    robot: '🤖 Robot',
+    ufo: '🛸 OZN',
+    sailboat: '⛵ Barcă',
+    crown: '👑 Coroană',
+    cat: '🐱 Pisică',
+    dino: '🦖 Dinozaur',
+    ghost: '👻 Fantomă',
+    snowman: '⛄ Om de zăpadă',
+    cactus: '🌵 Cactus',
+    donut: '🍩 Gogoașă',
+    mushroom: '🍄 Ciupercă',
+    balloon: '🎈 Balon',
+    car: '🚗 Mașinuță',
+    penguin: '🐧 Pinguin',
+};
+
+/** Emoji-ul piesei (ca echipele să se recunoască ușor în clasament). */
+export function pieceEmoji(piece: string | undefined): string | null {
+    const label = piece ? PIECE_LABELS[piece] : undefined;
+
+    return label ? label.split(' ')[0] : null;
+}
+
 /** Text scurt pentru o poziție de pe tablă. */
 export function positionLabel(position: number, finish: number): string {
     if (position <= 0) {

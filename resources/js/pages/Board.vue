@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import { computed } from 'vue';
-import GameBoard from '@/components/game/GameBoard.vue';
+import { useElementSize, useMediaQuery } from '@vueuse/core';
+import { computed, ref } from 'vue';
+import GameWorld3D from '@/components/game/GameWorld3D.vue';
 import Standings from '@/components/game/Standings.vue';
 import { useGameState } from '@/composables/useGameState';
 import { positionLabel } from '@/lib/game';
@@ -38,107 +39,106 @@ const lastMove = computed(() => {
         toLabel: positionLabel(move.to, state.value.finish),
     };
 });
+
+// Pe ecran lat, clasamentul plutește peste lume; insula se încadrează în zona liberă.
+const wide = useMediaQuery('(min-width: 1024px)');
+const panel = ref<HTMLElement | null>(null);
+const { width: panelWidth } = useElementSize(panel);
+
+const padding = computed(() =>
+    wide.value ? { right: panelWidth.value + 32, top: 56 } : { top: 48 },
+);
 </script>
 
 <template>
     <Head title="Tabla mare" />
 
     <div
-        class="min-h-dvh bg-[radial-gradient(circle_at_20%_10%,#1e3a8a_0%,#0f172a_55%,#020617_100%)] text-white"
+        class="flex h-dvh w-full flex-col overflow-hidden bg-sky-300 text-white lg:block"
     >
-        <div
-            class="mx-auto flex min-h-dvh max-w-[1800px] flex-col gap-4 p-4 lg:p-6"
-        >
-            <header class="flex flex-wrap items-center justify-between gap-3">
+        <div class="relative min-h-0 flex-1 lg:absolute lg:inset-0">
+            <GameWorld3D
+                :finish="state.finish"
+                :teams="state.teams"
+                :padding="padding"
+                quality="high"
+            />
+
+            <header
+                class="pointer-events-none absolute top-0 left-0 flex flex-wrap items-center gap-3 p-3 lg:p-5"
+            >
                 <h1
-                    class="flex items-center gap-3 text-3xl font-black tracking-tight lg:text-5xl"
+                    class="glass flex items-center gap-3 rounded-2xl px-4 py-2 text-2xl font-black tracking-tight lg:text-4xl"
                 >
                     <span>🎲</span> Tabla de joc
                 </h1>
-                <div class="flex items-center gap-3 text-sm lg:text-base">
+                <span
+                    class="glass flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold"
+                >
                     <span
-                        v-if="finishedCount > 0"
-                        class="rounded-full bg-yellow-400 px-3 py-1 font-bold text-slate-900"
-                    >
-                        🏁 {{ finishedCount }} / {{ state.teams.length }} au
-                        terminat
-                    </span>
-                    <span
-                        class="flex items-center gap-2 rounded-full bg-white/10 px-3 py-1"
-                    >
-                        <span
-                            class="size-2.5 rounded-full"
-                            :class="
-                                online
-                                    ? 'animate-pulse bg-green-400'
-                                    : 'bg-red-500'
-                            "
-                        />
-                        {{ online ? 'Live' : 'Fără conexiune' }}
-                    </span>
-                </div>
+                        class="size-2.5 rounded-full"
+                        :class="
+                            online ? 'animate-pulse bg-green-400' : 'bg-red-500'
+                        "
+                    />
+                    {{ online ? 'Live' : 'Fără conexiune' }}
+                </span>
+                <span
+                    v-if="finishedCount > 0"
+                    class="rounded-full bg-yellow-400 px-3 py-1.5 text-sm font-black text-slate-900 shadow-lg"
+                >
+                    🏁 {{ finishedCount }} / {{ state.teams.length }} au
+                    terminat
+                </span>
             </header>
-
-            <main class="flex flex-1 flex-col gap-4 xl:flex-row xl:items-start">
-                <section
-                    class="board-wrap mx-auto w-full rounded-[2rem] bg-white/5 p-3 shadow-2xl ring-1 ring-white/10 lg:p-5"
-                >
-                    <GameBoard :finish="state.finish" :teams="state.teams" />
-                </section>
-
-                <aside
-                    class="flex w-full flex-col gap-4 xl:w-[400px] xl:shrink-0"
-                >
-                    <div
-                        class="rounded-3xl bg-white/5 p-4 ring-1 ring-white/10"
-                    >
-                        <h2
-                            class="mb-3 text-xl font-black tracking-wide uppercase opacity-80"
-                        >
-                            🏆 Clasament
-                        </h2>
-                        <Standings
-                            :teams="state.teams"
-                            :finish="state.finish"
-                            dark
-                        />
-                    </div>
-
-                    <Transition
-                        enter-from-class="opacity-0 -translate-y-2"
-                        enter-active-class="transition duration-500"
-                        mode="out-in"
-                    >
-                        <div
-                            v-if="lastMove"
-                            :key="lastMove.id"
-                            class="rounded-3xl bg-white/5 p-4 ring-1 ring-white/10"
-                        >
-                            <p
-                                class="mb-1 text-xs font-bold tracking-wider uppercase opacity-60"
-                            >
-                                Ultima mutare
-                            </p>
-                            <p class="text-lg">
-                                <span
-                                    class="mr-1 inline-block size-3 rounded-full"
-                                    :style="{ background: lastMove.color }"
-                                />
-                                <strong>{{ lastMove.team }}</strong>
-                                {{ lastMove.verb }}: {{ lastMove.fromLabel }} →
-                                <strong>{{ lastMove.toLabel }}</strong>
-                            </p>
-                        </div>
-                    </Transition>
-                </aside>
-            </main>
         </div>
+
+        <aside
+            ref="panel"
+            class="glass z-10 flex max-h-[42dvh] shrink-0 flex-col gap-3 overflow-y-auto p-4 lg:absolute lg:top-4 lg:right-4 lg:bottom-4 lg:max-h-none lg:w-[380px] lg:rounded-3xl"
+        >
+            <h2 class="text-xl font-black tracking-wide uppercase">
+                🏆 Clasament
+            </h2>
+            <Standings :teams="state.teams" :finish="state.finish" dark />
+
+            <Transition
+                enter-from-class="opacity-0 -translate-y-2"
+                enter-active-class="transition duration-500"
+                mode="out-in"
+            >
+                <div
+                    v-if="lastMove"
+                    :key="lastMove.id"
+                    class="mt-auto rounded-2xl bg-white/10 p-3"
+                >
+                    <p
+                        class="mb-1 text-xs font-bold tracking-wider uppercase opacity-70"
+                    >
+                        Ultima mutare
+                    </p>
+                    <p class="text-base">
+                        <span
+                            class="mr-1 inline-block size-3 rounded-full ring-2 ring-white/70"
+                            :style="{ background: lastMove.color }"
+                        />
+                        <strong>{{ lastMove.team }}</strong>
+                        {{ lastMove.verb }}: {{ lastMove.fromLabel }} →
+                        <strong>{{ lastMove.toLabel }}</strong>
+                    </p>
+                </div>
+            </Transition>
+        </aside>
     </div>
 </template>
 
 <style scoped>
-/* Tabla încape mereu pe înălțimea ecranului (proiector / TV). */
-.board-wrap {
-    max-width: calc((100dvh - 9rem) * 1.5);
+.glass {
+    background: rgba(15, 23, 42, 0.62);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow:
+        0 10px 30px rgba(15, 23, 42, 0.25),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 </style>

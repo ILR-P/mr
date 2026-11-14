@@ -3,7 +3,7 @@ import { Head } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import FinishCelebration from '@/components/game/FinishCelebration.vue';
-import GameBoard from '@/components/game/GameBoard.vue';
+import GameWorld3D from '@/components/game/GameWorld3D.vue';
 import Standings from '@/components/game/Standings.vue';
 import { Toaster } from '@/components/ui/sonner';
 import { useGameState } from '@/composables/useGameState';
@@ -16,6 +16,7 @@ const props = defineProps<{
         id: number;
         name: string;
         color: string;
+        piece: string;
         position: number;
         finished: boolean;
         finished_at: string | null;
@@ -45,6 +46,13 @@ const optimistic = ref<number | null>(null);
 const sending = ref(false);
 const undoing = ref(false);
 const display = computed(() => optimistic.value ?? confirmed.value);
+
+/** Echipele pentru lumea 3D; piesa mea se mișcă imediat, fără să aștepte serverul. */
+const worldTeams = computed(() =>
+    state.value.teams.map((team) =>
+        team.id === props.team.id ? { ...team, position: display.value } : team,
+    ),
+);
 
 const clamp = (value: number) => Math.max(0, Math.min(finish.value, value));
 
@@ -374,19 +382,15 @@ const positionTitle = computed(() => {
                 ↶ Anulează ultima mutare
             </button>
 
-            <!-- Mini-tablă -->
+            <!-- Lumea 3D: camera urmărește piesa echipei -->
             <section
-                class="rounded-3xl bg-gradient-to-br from-indigo-900 to-slate-900 p-2 shadow-sm"
+                class="h-72 overflow-hidden rounded-3xl bg-sky-300 shadow-sm"
             >
-                <GameBoard
+                <GameWorld3D
                     :finish="finish"
-                    :teams="
-                        state.teams.map((t) =>
-                            t.id === me!.id ? { ...t, position: display } : t,
-                        )
-                    "
-                    :highlight-id="me.id"
-                    compact
+                    :teams="worldTeams"
+                    :follow-id="me.id"
+                    quality="low"
                 />
             </section>
 
