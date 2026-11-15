@@ -48,6 +48,9 @@ const announcement = computed(() => state.value.game.announcement);
 /** Există o mutare de anulat? (vine de la server la fiecare răspuns) */
 const canUndo = ref(props.team.can_undo);
 
+/** Insigna cu poziția acoperă colțul de jos al lumii 3D: ridicăm puțin imaginea. */
+const worldPadding = { bottom: 96 };
+
 /** Camera 3D: pe piesa mea sau pe toată insula. */
 const followMode = ref(true);
 
@@ -295,6 +298,7 @@ const positionTitle = computed(() => {
                     :teams="worldTeams"
                     :follow-id="me.id"
                     :follow-mode="followMode"
+                    :padding="worldPadding"
                     quality="low"
                 />
 

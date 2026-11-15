@@ -188,7 +188,7 @@ export class CameraDirector {
                 shot.target.y = 2.6;
                 shot.distance = 30;
                 shot.elevation = 32 * DEG;
-                shot.azimuth = (time - this.celebrateStart) * 0.3;
+                shot.azimuth = swing(time - this.celebrateStart, 0.55, 0.6);
             } else {
                 shot.distance = busy ? 17 : 25;
                 shot.elevation = (busy ? 42 : 50) * DEG;
@@ -205,7 +205,7 @@ export class CameraDirector {
             shot.target.copy(this.scene.podium).setY(1.8);
             shot.distance = 27;
             shot.elevation = 30 * DEG;
-            shot.azimuth = (time - this.finaleStart) * 0.2 - 0.6;
+            shot.azimuth = swing(time - this.finaleStart, 0.28, 0.85);
             shot.pace = 0.6;
 
             return;
@@ -223,7 +223,7 @@ export class CameraDirector {
                     .setY(2.8);
                 shot.distance = 32;
                 shot.elevation = 27 * DEG;
-                shot.azimuth = (time - this.celebrateStart) * 0.28 - 0.5;
+                shot.azimuth = swing(time - this.celebrateStart, 0.5, 0.65);
                 shot.pace = 0.8;
             } else {
                 this.aimAt(subject, 1.7);
@@ -319,6 +319,14 @@ export class CameraDirector {
         this.camera.position.copy(savedPosition);
         this.camera.quaternion.copy(savedRotation);
     }
+}
+
+/**
+ * Balans stânga–dreapta în jurul țintei: pornește din stânga și oscilează
+ * cu amplitudinea dată (radiani), fără să treacă prin spatele insulei.
+ */
+function swing(elapsed: number, speed: number, amplitude: number): number {
+    return -Math.cos(elapsed * speed) * amplitude;
 }
 
 const directionScratch = new Vector3();

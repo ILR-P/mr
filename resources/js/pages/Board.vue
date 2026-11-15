@@ -7,7 +7,7 @@ import {
     useMediaQuery,
     useNow,
 } from '@vueuse/core';
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import GameWorld3D from '@/components/game/GameWorld3D.vue';
 import Standings from '@/components/game/Standings.vue';
 import { useGameSounds } from '@/composables/useGameSounds';
@@ -20,6 +20,14 @@ const props = defineProps<{
 }>();
 
 const { state, online } = useGameState(props.initialState);
+
+/**
+ * În dezvoltare pagina e randată și pe server. Tot ce depinde de browser
+ * (ora curentă, lățimea ecranului, localStorage) apare abia după montare,
+ * ca HTML-ul de pe server să coincidă cu cel din browser.
+ */
+const mounted = ref(false);
+onMounted(() => (mounted.value = true));
 const game = computed(() => state.value.game);
 
 const finishedCount = computed(
@@ -31,7 +39,7 @@ const finishedCount = computed(
 const now = useNow({ interval: 1000 });
 
 const elapsed = computed<number | null>(() => {
-    if (!game.value.started_at) {
+    if (!mounted.value || !game.value.started_at) {
         return null;
     }
 
@@ -110,7 +118,8 @@ const sounds = useGameSounds();
 const tour = useLocalStorage('tabla-tur', true);
 
 // Pe ecran lat, clasamentul plutește peste lume; insula se încadrează în zona liberă.
-const wide = useMediaQuery('(min-width: 1024px)');
+const isWide = useMediaQuery('(min-width: 1024px)');
+const wide = computed(() => mounted.value && isWide.value);
 const panel = ref<HTMLElement | null>(null);
 const { width: panelWidth } = useElementSize(panel);
 
@@ -226,6 +235,7 @@ const padding = computed(() =>
 
             <!-- Butoane -->
             <div
+                v-if="mounted"
                 class="absolute bottom-3 left-3 flex gap-2 lg:bottom-5 lg:left-5"
             >
                 <button

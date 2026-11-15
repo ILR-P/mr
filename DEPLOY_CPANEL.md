@@ -101,7 +101,7 @@ DB_USERNAME=<cont>_tabla
 DB_PASSWORD=parola-userului-mysql
 
 SESSION_DRIVER=database
-CACHE_STORE=database
+CACHE_STORE=file
 QUEUE_CONNECTION=sync
 
 ADMIN_EMAIL=emailul-tau@exemplu.ro
