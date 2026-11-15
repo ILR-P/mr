@@ -88,7 +88,9 @@ if (! is_file($root.'/public/build/manifest.json')) {
 }
 
 if (is_file($root.'/public/hot')) {
-    fail('Există public/hot (serverul Vite de dev rulează). Oprește „npm run dev” și șterge public/hot.');
+    // Serverul Vite de dev poate rămâne pornit: public/hot e exclus din arhivă,
+    // iar public/build a fost generat separat de „npm run build”.
+    echo 'Notă: serverul Vite de dev rulează; public/hot nu intră în arhivă.'.PHP_EOL;
 }
 
 // 2. Copie curată ---------------------------------------------------------------
@@ -103,7 +105,8 @@ $exclude = [
     '.agents', '.codex', '.kiro', '.amp', '.factory', '.grok', '.pi', '.mcp.json',
     'node_modules', 'vendor', 'dist', 'tests',
     '.env', '.env.backup', '.env.production', '.phpunit.result.cache', '.phpunit.cache',
-    'database/database.sqlite', 'public/hot', 'public/storage',
+    'database/database.sqlite', 'database/database.sqlite-shm', 'database/database.sqlite-wal',
+    'database/database.sqlite-journal', 'public/hot', 'public/storage',
     'storage/logs', 'storage/framework/cache', 'storage/framework/sessions',
     'storage/framework/views', 'storage/framework/testing', 'storage/app', 'storage/pail',
     'bootstrap/cache', 'phpunit.xml', 'AGENTS.md', 'CLAUDE.md', 'boost.json',
